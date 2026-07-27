@@ -486,6 +486,23 @@ async def async_setup_entry(
                     getattr(vehicle, description.key, None) is not None
                     or vehicle.tire_pressure_unit is not None
                 )
+            elif description.key == "ev_charging_power":
+                # Transient like car_battery_percentage above: charging power is
+                # only reported while the vehicle is actively charging, so a
+                # reload taken while unplugged — the usual case — doesn't yield
+                # the entity, and HA marks it "no longer provided" until the
+                # next reload. The drivetrain is the stable capability signal,
+                # so fall back to it: electrified vehicles can always charge,
+                # ICE/HEV never do. Kept as an `or` because engine_type is not
+                # populated on every backend (KiaUvoApiCA can leave it None) and
+                # gating on it alone would create fewer entities than today.
+                # A None value -> HA `unknown` until charging starts. See #1803.
+                can_charge = getattr(vehicle, "engine_type", None) in (
+                    ENGINE_TYPES.EV,
+                    ENGINE_TYPES.PHEV,
+                )
+                value_present = getattr(vehicle, description.key, None) is not None
+                create = value_present or can_charge
             else:
                 create = getattr(vehicle, description.key, None) is not None
             if create:
